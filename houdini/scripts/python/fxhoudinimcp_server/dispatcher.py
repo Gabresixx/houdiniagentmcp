@@ -8,12 +8,17 @@ to the main thread and block until they complete.
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 # Built-in
 import logging
+import os
 import threading
 import time
 import traceback
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 # Third-party (hdefereval is only available in graphical Houdini sessions)
 try:
@@ -45,6 +50,23 @@ def register_handler(command: str, handler: Callable) -> None:
 def list_commands() -> list[str]:
     """Return all registered command names."""
     return sorted(_handler_registry.keys())
+
+
+def get_handler(command: str) -> Callable | None:
+    """Return a registered handler for guarded in-process transactions."""
+    return _handler_registry.get(command)
+
+
+def execute_inline(command: str, params: dict[str, Any]) -> Any:
+    """Execute a handler while already on Houdini's main thread.
+
+    This deliberately bypasses ``hdefereval`` and is only used by the agent
+    transaction handler, whose own outer dispatch is already on the main thread.
+    """
+    handler = get_handler(command)
+    if handler is None:
+        raise ValueError(f"Unknown command: {command}")
+    return handler(**params)
 
 
 def dispatch(command: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -143,4 +165,23 @@ def dispatch(command: str, params: dict[str, Any]) -> dict[str, Any]:
         }
 
     result["timing_ms"] = round((time.time() - start_time) * 1000, 2)
+    if os.environ.get("FXHOUDINIMCP_AUDIT", "1").strip().lower() not in {
+        "0", "false", "off", "no"
+    } and command not in {"agent.poll_events", "agent.observe"}:
+        try:
+            from fxhoudinimcp_server import agent_runtime
+
+            encoded = json.dumps(params, sort_keys=True, default=str, separators=(",", ":"))
+            receipt = {
+                "action": "command",
+                "command": command,
+                "parameter_keys": sorted(params),
+                "parameter_hash": hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
+                "status": result.get("status"),
+                "timing_ms": result["timing_ms"],
+            }
+            agent_runtime.record_event("agent.command_finished", **receipt)
+            agent_runtime.append_audit(receipt)
+        except Exception:
+            logger.debug("Could not write agent audit receipt", exc_info=True)
     return result

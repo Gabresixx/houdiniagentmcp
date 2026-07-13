@@ -10,10 +10,11 @@ from contextlib import asynccontextmanager
 # Third-party
 from mcp.server.fastmcp import FastMCP
 
-# Internal
-from fxhoudinimcp.bridge import HoudiniBridge
 from fxhoudinimcp._loader import load_markdown
 from fxhoudinimcp._version import __version__
+
+# Internal
+from fxhoudinimcp.bridge import HoudiniBridge
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ def _get_bridge(ctx) -> HoudiniBridge:
 @asynccontextmanager
 async def lifespan(server: FastMCP):
     """Manage the Houdini bridge connection lifecycle."""
-    host = os.getenv("HOUDINI_HOST", "localhost")
+    host = os.getenv("HOUDINI_HOST", "127.0.0.1")
     port = int(os.getenv("HOUDINI_PORT", "8100"))
 
     bridge = HoudiniBridge(host=host, port=port)

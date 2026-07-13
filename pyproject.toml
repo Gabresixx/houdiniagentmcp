@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "fxhoudinimcp"
 dynamic = ["version"]
-description = "Comprehensive MCP server for SideFX Houdini with 179 tools covering SOPs, LOPs/USD, DOPs, PDG/TOPs, COPs, HDAs, animation, rendering, VEX, and more"
+description = "Agent-native MCP server for SideFX Houdini with 192 tools, live awareness, memory, visual grounding, verified transactions, and full context coverage"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

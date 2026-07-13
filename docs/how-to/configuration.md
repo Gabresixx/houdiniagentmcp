@@ -4,13 +4,30 @@
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `HOUDINI_HOST` | `localhost` | Houdini host address |
+| `HOUDINI_HOST` | `127.0.0.1` | Houdini host address |
 | `HOUDINI_PORT` | `8100` | Houdini hwebserver port |
 | `FXHOUDINIMCP_PORT` | `8100` | Port for the Houdini plugin to listen on |
 | `FXHOUDINIMCP_AUTOSTART` | `1` | Set to `0` to disable auto-start |
 | `FXHOUDINIMCP_AUTO_LAYOUT` | `1` | Set to `0` to disable automatic node layout |
 | `MCP_TRANSPORT` | `stdio` | MCP transport (`stdio` or `streamable-http`) |
 | `LOG_LEVEL` | `INFO` | Logging level |
+| `FXHOUDINIMCP_AUTH` | `1` | Require a shared session token |
+| `FXHOUDINIMCP_TOKEN` | generated | Explicit shared token override |
+| `FXHOUDINIMCP_TOKEN_FILE` | `~/.fxhoudinimcp/auth.token` | Shared token file |
+| `FXHOUDINIMCP_ALLOW_REMOTE` | `0` | Permit non-loopback HTTP clients |
+| `FXHOUDINIMCP_AUDIT` | `1` | Append privacy-preserving command receipts |
+
+## Security
+
+Authentication is enabled by default. Houdini and the external MCP process
+share a randomly generated token stored in `~/.fxhoudinimcp/auth.token`.
+Command parameters are not written to the audit log; only their keys and a
+SHA-256 digest are recorded. Remote clients are rejected unless
+`FXHOUDINIMCP_ALLOW_REMOTE=1` is explicitly set.
+
+The server exposes Python/HScript execution and must be treated as full access
+to the current user account. Do not expose port 8100 through a firewall, tunnel,
+router, or public interface.
 
 ## Auto-Start
 

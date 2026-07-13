@@ -7,9 +7,10 @@
   <h3 align="center">fxhoudinimcp</h3>
 
   <p align="center">
-    The most comprehensive MCP server for SideFX Houdini.
+    An agent-native MCP server for SideFX Houdini.
     <br/>
-    179 tools across 22 categories, covering every major Houdini context.
+    192 tools across every major Houdini context, including live awareness,
+    persistent memory, visual grounding, and verified transactions.
     <br/><br/>
   </p>
 
@@ -53,7 +54,7 @@
 
 A comprehensive [MCP](https://modelcontextprotocol.io/) (Model Context Protocol) server for [SideFX Houdini](https://www.sidefx.com/). Connects AI assistants like Claude directly to Houdini's Python API, enabling natural language control over scene building, simulation setup, rendering, and more.
 
-**179 tools**, **8 resources**, and **6 workflow prompts** out of the box.
+**192 tools**, **8 resources**, and **6 workflow prompts** out of the box.
 
 <!-- FEATURES -->
 ## Features
@@ -82,6 +83,7 @@ A comprehensive [MCP](https://modelcontextprotocol.io/) (Model Context Protocol)
 | **CHOPs** | 4 | Channel data, CHOP nodes, export channels to parameters |
 | **Cache** | 4 | List, inspect, clear, write file caches |
 | **Takes** | 4 | List, create, switch takes with parameter overrides |
+| **Agent Awareness** | 13 | Observe, events, memory, visual picking, discovery, verified transactions |
 
 <!-- ARCHITECTURE -->
 ## Architecture
@@ -97,7 +99,7 @@ flowchart LR
 
     subgraph MCP[" ⚡ FXHoudini MCP Server "]
         direction TB
-        B1("🔧 179 tools")
+        B1("🔧 192 tools")
         B2("📦 8 Resources")
         B3("💬 6 Prompts")
     end
@@ -190,7 +192,7 @@ Copy the contents of `houdini/` into your Houdini user preferences directory so 
       "command": "python",
       "args": ["-m", "fxhoudinimcp"],
       "env": {
-        "HOUDINI_HOST": "localhost",
+        "HOUDINI_HOST": "127.0.0.1",
         "HOUDINI_PORT": "8100"
       }
     }
@@ -256,13 +258,15 @@ Once connected, your AI assistant can:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `HOUDINI_HOST` | `localhost` | Houdini host address |
+| `HOUDINI_HOST` | `127.0.0.1` | Houdini host address |
 | `HOUDINI_PORT` | `8100` | Houdini hwebserver port |
 | `FXHOUDINIMCP_PORT` | `8100` | Port for the Houdini plugin to listen on |
 | `FXHOUDINIMCP_AUTOSTART` | `1` | Set to `0` to disable auto-start |
 | `FXHOUDINIMCP_AUTO_LAYOUT` | `1` | Set to `0` to disable automatic node layout (preserves manual layouts) |
 | `MCP_TRANSPORT` | `stdio` | MCP transport (`stdio` or `streamable-http`) |
 | `LOG_LEVEL` | `INFO` | Logging level |
+| `FXHOUDINIMCP_AUTH` | `1` | Require the shared local session token |
+| `FXHOUDINIMCP_ALLOW_REMOTE` | `0` | Allow non-loopback clients (unsafe by default) |
 
 <!-- DEVELOPMENT -->
 ## Development
@@ -285,7 +289,7 @@ python tests/run_integration.py
 ```
 
 Unit tests mock `hou` and run anywhere. The integration suite in
-`tests/integration/` executes all 179 commands against live Houdini via
+`tests/integration/` executes the registered command surface against live Houdini via
 `hython` — including end-to-end user scenarios (procedural modeling,
 simulation, animation, lookdev) — and prints per-command timing and
 coverage reports; it is skipped automatically when `hou` is not
@@ -298,7 +302,7 @@ server's own bridge).
 
 1. **Houdini Plugin** (`houdini/`): Runs inside Houdini's Python environment. Registers `@hwebserver.apiFunction` endpoints that receive JSON commands. Uses `hdefereval.executeInMainThreadWithResult()` to safely execute `hou.*` calls on the main thread.
 
-2. **MCP Server** (`python/fxhoudinimcp/`): A standalone Python process using FastMCP. Exposes 179 tools, 8 resources, and 6 prompts via the MCP protocol. Forwards tool calls to Houdini over HTTP.
+2. **MCP Server** (`python/fxhoudinimcp/`): A standalone Python process using FastMCP. Exposes 192 tools, 8 resources, and 6 prompts via the MCP protocol. Forwards tool calls to Houdini over HTTP.
 
 3. **Bridge** (`python/fxhoudinimcp/bridge.py`): Async HTTP client that sends commands to Houdini's hwebserver and deserializes responses. Handles connection errors and timeouts.
 

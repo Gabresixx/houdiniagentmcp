@@ -1,4 +1,23 @@
-MCP server for SideFX Houdini with 177 tools across 21 categories.
+MCP server for SideFX Houdini with 192 tools, including an agent-native
+awareness and transaction layer.
+
+## AGENT-NATIVE LOOP — SEE, ACT, VERIFY, REMEMBER
+
+1. Call `observe_houdini` at the beginning of a task. Reuse its event cursor and
+   delta instead of repeatedly dumping the entire scene.
+2. For meaningful multi-command changes, use `execute_verified_transaction` in
+   `preview` mode first. Inspect its geometry/error delta and visual evidence,
+   then commit the same batch. Release the checkpoint only after verification.
+3. Use `wait_for_houdini_event` for non-blocking cooks and user interaction.
+   Never block Houdini's main thread while polling.
+4. Use `inspect_viewport_pixel` to ground visual observations in exact SOP,
+   primitive, point, position, and semantic attributes.
+5. Store stable decisions, conventions, IDs, and unresolved risks with
+   `remember_project_context`; recall them whenever a HIP is reopened.
+6. Use `discover_houdini_capabilities` before assuming an installed plugin,
+   Labs node, or project HDA is unavailable.
+7. Treat `code.execute_python` and all file-writing commands as privileged.
+   Never enable transaction external side effects without explicit authority.
 
 ## SENIOR ARTIST DISCIPLINE — work like a Houdini veteran, not a script kid
 

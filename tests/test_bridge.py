@@ -17,8 +17,8 @@ from fxhoudinimcp.errors import ConnectionError, HoudiniCommandError
 class TestHoudiniBridgeInit:
     def test_default_url(self):
         bridge = HoudiniBridge()
-        assert bridge.base_url == "http://localhost:8100"
-        assert bridge._api_url == "http://localhost:8100/api"
+        assert bridge.base_url == "http://127.0.0.1:8100"
+        assert bridge._api_url == "http://127.0.0.1:8100/api"
 
     def test_custom_host_port(self):
         bridge = HoudiniBridge(host="10.0.0.1", port=9090)

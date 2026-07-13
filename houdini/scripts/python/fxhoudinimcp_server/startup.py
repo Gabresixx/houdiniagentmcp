@@ -12,8 +12,13 @@ import time
 import urllib.parse
 import urllib.request
 
+from fxhoudinimcp_server import security
+
 _server_started = False
 _port = 8100
+_recovery_callback_installed = False
+_recovery_deadline = 0.0
+_recovery_last_poll = 0.0
 
 
 def _health_url(port: int) -> str:
@@ -22,7 +27,11 @@ def _health_url(port: int) -> str:
 
 def _health_body() -> bytes:
     return urllib.parse.urlencode(
-        {"json": json.dumps(["mcp.health", [], {}])}
+        {
+            "json": json.dumps(
+                ["mcp.health", [], {"auth_token": security.load_or_create_token()}]
+            )
+        }
     ).encode("utf-8")
 
 
@@ -63,6 +72,60 @@ def _wait_for_current_process_health(
     return last_health
 
 
+def _remove_recovery_callback() -> None:
+    global _recovery_callback_installed
+    if not _recovery_callback_installed:
+        return
+    try:
+        import hou
+
+        hou.ui.removeEventLoopCallback(_recover_when_server_ready)
+    except Exception:
+        pass
+    _recovery_callback_installed = False
+
+
+def _recover_when_server_ready() -> None:
+    """Finish a GUI start delayed by a firewall or first-run modal."""
+    global _server_started, _recovery_last_poll
+    now = time.monotonic()
+    if now - _recovery_last_poll < 0.5:
+        return
+    _recovery_last_poll = now
+    health = _query_health(_port, timeout=0.2)
+    if health is not None and health.get("pid") == os.getpid():
+        _server_started = True
+        _remove_recovery_callback()
+        from fxhoudinimcp_server import agent_runtime
+
+        agent_runtime.install_watchers()
+        agent_runtime.record_event("agent.server_recovered", port=_port)
+        print(f"[fxhoudinimcp] Server recovered and ready on port {_port}")
+    elif now >= _recovery_deadline:
+        _remove_recovery_callback()
+        print(
+            "[fxhoudinimcp] Server recovery timed out; use the MCP Server "
+            "shelf button after resolving any blocking dialog"
+        )
+
+
+def _schedule_recovery(timeout_seconds: float = 120.0) -> bool:
+    global _recovery_callback_installed, _recovery_deadline, _recovery_last_poll
+    try:
+        import hou
+
+        if not hou.isUIAvailable():
+            return False
+        _recovery_deadline = time.monotonic() + timeout_seconds
+        _recovery_last_poll = 0.0
+        if not _recovery_callback_installed:
+            hou.ui.addEventLoopCallback(_recover_when_server_ready)
+            _recovery_callback_installed = True
+        return True
+    except Exception:
+        return False
+
+
 def start(port: int | None = None) -> None:
     """Start the FXHoudini-MCP server.
 
@@ -78,18 +141,20 @@ def start(port: int | None = None) -> None:
         return
 
     _port = port or int(os.environ.get("FXHOUDINIMCP_PORT", "8100"))
+    security.load_or_create_token()
 
     # Import handlers to trigger registration via register_handler() calls
-    from fxhoudinimcp_server import handlers  # noqa: F401
-
-    # Import hwebserver_app to register the API functions
-    from fxhoudinimcp_server import hwebserver_app  # noqa: F401
-
     # Start hwebserver if not already running. In Houdini 20.5+ it may already
     # be running for built-in features; in that case registering the functions
     # above is enough. Either way, prove the HTTP endpoint is reachable before
     # advertising readiness.
     import hwebserver
+
+    # Import hwebserver_app to register the API functions
+    from fxhoudinimcp_server import (
+        handlers,  # noqa: F401
+        hwebserver_app,  # noqa: F401
+    )
 
     run_error = None
     try:
@@ -100,6 +165,12 @@ def start(port: int | None = None) -> None:
     health = _wait_for_current_process_health(_port)
     if health is None:
         _server_started = False
+        if _schedule_recovery():
+            print(
+                "[fxhoudinimcp] hwebserver is starting; waiting for a blocking "
+                "firewall or first-run dialog to be resolved"
+            )
+            return
         detail = f": {run_error}" if run_error is not None else ""
         raise RuntimeError(
             f"hwebserver did not answer mcp.health on port {_port}{detail}"
@@ -109,11 +180,18 @@ def start(port: int | None = None) -> None:
     if health_pid != os.getpid():
         _server_started = False
         raise RuntimeError(
-            "hwebserver port {} is owned by another Houdini process "
-            "(pid {}), current pid {}".format(_port, health_pid, os.getpid())
+            f"hwebserver port {_port} is owned by another Houdini process "
+            f"(pid {health_pid}), current pid {os.getpid()}"
         )
 
     _server_started = True
+    _remove_recovery_callback()
+    try:
+        from fxhoudinimcp_server import agent_runtime
+
+        agent_runtime.install_watchers()
+    except Exception as exc:
+        print(f"[fxhoudinimcp] Agent watchers could not start: {exc}")
     print(
         "[fxhoudinimcp] Server ready on port {} "
         "(Houdini {}, pid {})".format(
@@ -130,9 +208,16 @@ def stop() -> None:
     if not _server_started:
         return
 
-    # Note: we don't call hwebserver.requestShutdown() because that would
-    # kill Houdini's built-in web server too. We just mark ourselves as stopped.
+    # We cannot stop Houdini's shared hwebserver without breaking built-in
+    # features.  hwebserver_app checks this state and rejects every MCP command,
+    # making "stop" an effective authorization boundary.
     _server_started = False
+    try:
+        from fxhoudinimcp_server import agent_runtime
+
+        agent_runtime.record_event("agent.server_stopped")
+    except Exception:
+        pass
     print("[fxhoudinimcp] Server stopped")
 
 
@@ -155,3 +240,35 @@ def ensure_running() -> None:
             return
         _server_started = False
     start()
+
+
+def adopt_running_hwebserver(port: int | None = None) -> None:
+    """Adopt Houdini's already-running web server after a development reload.
+
+    Houdini's hwebserver is shared process infrastructure and cannot be safely
+    restarted just to reload this plugin.  This path re-registers the current
+    API functions, proves that the endpoint belongs to this Houdini process,
+    and then enables command execution.  It is intentionally not an MCP tool;
+    it only exists for local package upgrades and developer hot reloads.
+    """
+    global _server_started, _port
+
+    _port = port or int(os.environ.get("FXHOUDINIMCP_PORT", "8100"))
+    security.load_or_create_token()
+    from fxhoudinimcp_server import (  # noqa: F401
+        handlers,
+        hwebserver_app,
+    )
+
+    health = _wait_for_current_process_health(_port)
+    if health is None or health.get("pid") != os.getpid():
+        _server_started = False
+        raise RuntimeError(
+            f"Cannot adopt hwebserver on port {_port}: endpoint is unavailable "
+            "or belongs to another Houdini process"
+        )
+    _server_started = True
+    from fxhoudinimcp_server import agent_runtime
+
+    agent_runtime.install_watchers()
+    agent_runtime.record_event("agent.server_hot_reloaded", port=_port)

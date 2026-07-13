@@ -22,6 +22,7 @@ import httpx
 
 # Internal
 from fxhoudinimcp.errors import ConnectionError, HoudiniCommandError
+from fxhoudinimcp.security import load_or_create_token
 
 logger = logging.getLogger(__name__)
 
@@ -39,10 +40,17 @@ class HoudiniBridge:
     """
 
     def __init__(
-        self, host: str = "localhost", port: int = 8100, timeout: float = 60.0
+        self,
+        host: str = "127.0.0.1",
+        port: int = 8100,
+        timeout: float = 60.0,
+        auth_token: str | None = None,
     ):
         self.base_url = f"http://{host}:{port}"
         self.timeout = timeout
+        self.auth_token = (
+            load_or_create_token() if auth_token is None else auth_token
+        )
         self._client: httpx.AsyncClient | None = None
 
     @property
@@ -87,6 +95,7 @@ class HoudiniBridge:
                     command=command,
                     params=params or {},
                     request_id=request_id,
+                    auth_token=self.auth_token,
                 ),
                 timeout=timeout or self.timeout,
             )
@@ -139,7 +148,7 @@ class HoudiniBridge:
         try:
             response = await client.post(
                 self._api_url,
-                data=_rpc_body("mcp.health"),
+                data=_rpc_body("mcp.health", auth_token=self.auth_token),
             )
             response.raise_for_status()
             return response.json()

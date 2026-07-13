@@ -2,7 +2,7 @@
 
 ## Overview
 
-fxhoudinimcp exposes **179 tools** across **22 categories**, covering every major Houdini context.
+fxhoudinimcp exposes **192 tools**, covering every major Houdini context plus an agent-native awareness layer.
 
 Once connected, your AI assistant can:
 
